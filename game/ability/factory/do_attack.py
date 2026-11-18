@@ -1128,6 +1128,7 @@ class AbilityFactoryDoAttack:
             if cannot_trigger_defense_ability == True and which_unit == "Attached":
                 check_player = "AttachedPlayer"
             elif which_unit:
+                from game.player.player_finder import PlayerFinder
                 assert isinstance(which_unit, CardFinder)
                 check_player = PlayerFinder(which_unit)
             else:

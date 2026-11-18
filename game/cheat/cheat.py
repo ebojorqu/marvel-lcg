@@ -164,7 +164,7 @@ class Cheat:
                 game.scene.SetMetadataList('step', undo_count)
 
             step = 1
-            if args == "action":
+            if args in ("action", "1"):
                 game.session.UndoLastAction()
                 return
             elif args == "auto":

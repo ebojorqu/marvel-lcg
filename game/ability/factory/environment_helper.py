@@ -168,6 +168,7 @@ def GiveKeywordToInPlayWhenApplyThisInternal(
     def new_get_value(effect: 'Effect', face: 'CardFace') -> 'StoreValue':
         from game.card.face.card_type import Minion
         from game.ability.condition import Condition
+        from game.selector import Select
 
         if card_finder  is None:
             pass

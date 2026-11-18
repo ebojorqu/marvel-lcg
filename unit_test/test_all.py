@@ -6,6 +6,54 @@ from build import Build
 
 class TestMain(unittest.TestCase):
 
+    def test_righteous_purpose_grants_constant_stats_at_exactly_one_health(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        card_module = import_module('cards.pack.luke_cage.62019')
+        constant_ability = Mock()
+
+        with patch.object(
+            card_module.AbilityFactory,
+            'GiveKeywordToInPlayWhenApplyThis',
+            return_value=[constant_ability],
+        ) as give_keyword:
+            abilities = card_module.GetAbilities()
+
+        self.assertIn(constant_ability, abilities)
+        _, kwargs = give_keyword.call_args
+        self.assertEqual(kwargs['attack'], 2)
+        self.assertEqual(kwargs['thwart'], 2)
+        self.assertEqual(kwargs['control_by'], 'You')
+        self.assertEqual(kwargs['get_new_value'](None, SimpleNamespace(health=1)), 1)
+        self.assertEqual(kwargs['get_new_value'](None, SimpleNamespace(health=2)), 0)
+
+    def test_in_play_keyword_control_by_you_resolves_controller(self):
+        from unittest.mock import Mock, patch
+        from game.ability.factory import environment_helper
+        from game.ability.factory import environment_helper2
+        from game.selector.factory import Select
+
+        controller = Mock()
+        effect = Mock()
+        effect.this.IsInPlay.return_value = True
+        face = Mock()
+        face.GetControlBy.return_value = controller
+
+        with patch.object(environment_helper.Condition, 'AddEvent', return_value=Mock()), \
+             patch.object(environment_helper.Condition, 'CheckWhichCard', return_value=True), \
+             patch.object(environment_helper2, 'WhenFaceApplyThisInternal', return_value=Mock()) as factory, \
+             patch.object(Select, 'GetYou', return_value=controller):
+            environment_helper.GiveKeywordToInPlayWhenApplyThisInternal(
+                control_by='You',
+                attack=2,
+                change_on_event=Mock(),
+            )
+            get_new_value = factory.call_args.args[2]
+
+            self.assertEqual(get_new_value(effect, face).num, 1)
+
     def test_we_are_groot_chooses_tough_recipients_after_counter_payment(self):
         from importlib import import_module
         from types import SimpleNamespace
@@ -1091,6 +1139,39 @@ class TestMain(unittest.TestCase):
         session.UndoLastAction()
 
         self.assertEqual(replay.history_inputs, history[:1])
+
+    def test_legacy_undo_one_command_uses_action_undo(self):
+        from types import SimpleNamespace
+        from engine import Engine
+        from game.cheat.cheat import Cheat
+
+        calls = []
+        game = SimpleNamespace(
+            controller_manager=SimpleNamespace(
+                replay=SimpleNamespace(current_step_id=12),
+            ),
+            scene=SimpleNamespace(
+                step=[],
+                SetMetadataList=lambda _key, _value: None,
+            ),
+            session=SimpleNamespace(
+                UndoLastAction=lambda: calls.append("action"),
+                Undo=lambda _count: self.fail("/undo 1 must not use raw operation undo"),
+            ),
+        )
+        old_game = getattr(Engine, "game", None)
+        had_game = hasattr(Engine, "game")
+        try:
+            Engine.game = game
+            handled = Cheat.PreDebugExec("/undo 1", None)
+        finally:
+            if had_game:
+                Engine.game = old_game
+            else:
+                del Engine.game
+
+        self.assertTrue(handled)
+        self.assertEqual(calls, ["action"])
 
     def test_auto_undo_target_uses_latest_action_checkpoint(self):
         from types import SimpleNamespace
