@@ -126,21 +126,6 @@ class EffectInvoker:
             if isinstance(initiator, Player) and to_player == None:
                 to_player = initiator
 
-            if ability.flags.is_check_pay:
-                pass
-            if ability.is_label_defense:
-                defender = effect.GetInitiator().GetIdentity()
-                if message and CanDefense.IsType(defender):
-                    # When a player initiates a triggered ability labeled as
-                    # a defense—such as “Hero Interrupt (defense)”—
-                    # during an enemy attack, that player’s identity
-                    # becomes the defender and is considered to have
-                    # defended the attack if there is not already a defender.
-                    # if isinstance(message, Send.WhenUnitBeingAttack|Send.WhenUnitWouldAttack):
-                    # if message.defender == None:
-                    defender.SpecialDefense(message, effect)
-
-        if can_action:
             if effect.is_unregister_after_exec:
                 effect.UnRegisterSelf()
             if message and message.send_resolve_message:
@@ -174,6 +159,11 @@ class EffectInvoker:
                     resolve_message.Send()
                     if resolve_message.is_be_instead:
                         return False
+
+                if message and ability.is_label_defense:
+                    defender = effect.GetInitiator().GetIdentity()
+                    if CanDefense.IsType(defender):
+                        defender.SpecialDefense(message, effect)
 
                 if isinstance(ref_message, ability.when):
                     EffectInvoker.InvokeOperation(effect, ref_message)

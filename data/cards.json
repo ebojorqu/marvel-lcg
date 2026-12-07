@@ -59689,6 +59689,23 @@
     ],
     "fne": [
         {
+            "card_id": "60028",
+            "type": "Upgrade",
+            "name": "Stealth Training",
+            "subtitle": "",
+            "desc": {
+                "Cost": "2",
+                "RES": "R",
+                "MaxPerUnit": "1",
+                "Class": "Justice"
+            },
+            "traits": [
+                "SKILL"
+            ],
+            "set_name": "Fear No Evil",
+            "text": "Play under any player's control. Max 1 per player.\n<b>Response</b>: After you thwart and exactly defeat a side scheme, exhaust Stealth Training \u2192 stun an enemy."
+        },
+        {
             "card_id": "60038",
             "type": "Upgrade",
             "name": "Innate Reflexes",
@@ -59820,6 +59837,23 @@
             "text": "Restricted.\n<b>Hero Action</b>: Discard this card \u2192 make a basic thwart without exhausting <i>(even if you are exhausted)</i>. For this thwart, your hero gets +1 THW and ignores the patrol keyword and any crisis icons <i>([crisis])</i> in play."
         },
         {
+            "card_id": "61024",
+            "type": "Upgrade",
+            "name": "Entrapment",
+            "subtitle": "",
+            "desc": {
+                "Cost": "1",
+                "RES": "B",
+                "Class": "Justice",
+                "MaxPerUnit": "1"
+            },
+            "traits": [
+                "PREPARATION"
+            ],
+            "set_name": "",
+            "text": "Max 1 per player.\n<b>Alter-Ego Response</b> <i>(attack)</i>: After the villain schemes, change to hero form and discard this card \u2192 deal damage to the villain equal to the amount of threat placed by that activation."
+        },
+        {
             "card_id": "61036",
             "type": "Upgrade",
             "name": "Innate Perception",
@@ -59854,5 +59888,5 @@
             "text": "Play under any player's control. Max 1 per player.\nEach character you control that has exactly 1 hit point remaining gets +2 THW and +2 ATK."
         }
     ],
-    "checksum": "4dc329c796e73171ff6eb994cdfc7662510556d8bc6184ab0f6a970958af0a86"
+    "checksum": "a5ae9558f3c943013fdac98b129e51dc44436e1c59e6611b43c00447a353fa26"
 }

@@ -27,6 +27,15 @@ class GameServerSync(GameServerBase):
         controller = self.get_first_controller(request)
         controller_manager = controller.manager
         debug_cmd = Unquote(request.rel_url.query_string)
+        is_undo = debug_cmd.split(maxsplit=1)[:1] == ['/undo']
+        if is_undo and not self.CanUndo():
+            return web.Response(status=409, text="The game is still processing.",
+                                headers={'X-Undo-Request-Id': str(self.undo_request_id)})
+
+        if is_undo:
+            self.undo_world_id = id(self.game.world)
+            self.undo_request_id += 1
+
         controller_manager.console.SetCommand(debug_cmd, controller.world)
 
         if controller_manager.console.debug_cmds or \
@@ -36,7 +45,8 @@ class GameServerSync(GameServerBase):
             controller_manager.replay.is_updated:
             self.device_manager.ExitWait()
 
-        return web.Response(text=debug_cmd)
+        headers = {'X-Undo-Request-Id': str(self.undo_request_id)} if is_undo else None
+        return web.Response(text=debug_cmd, headers=headers)
 
     async def handle_client_updated(self, request: web.Request) -> web.Response:
         render_id = self.get_render_id(request)

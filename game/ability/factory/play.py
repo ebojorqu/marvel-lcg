@@ -429,19 +429,17 @@ class AbilityFactoryPlay:
             keywords.append("Crisis")
 
         def check_which_unit(effect: 'Effect', message: 'Message.CheckIfEffectIsIgnoreKeyWord') -> bool:
-            by_effect = message.effect
-            if Event.IsType(by_effect.this):
-                # by_effect.ability.IsSubType('Attack') or by_effect.ability.IsSubType('Thwart'):
-                controller = message.effect.this.GetControlByOrOwner()
+            source = message.effect.this
+            by_face = source
+            if Upgrade.IsType(source):
+                by_face = source.bind_face
+            if Event.IsType(source) or by_face is None:
+                controller = source.GetControlByOrOwner()
                 if not controller:
                     return False
                 by_face = controller.GetRoleCharacter()
                 if not by_face:
                     return False
-            elif Upgrade.IsType(by_effect.this):
-                by_face = by_effect.this.GetBindFace()
-            else:
-                by_face = by_effect.this
 
             if which_unit == "You": # Fix "32030a" "32039"
                 check_unit = "This"

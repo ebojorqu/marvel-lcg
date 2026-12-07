@@ -65,10 +65,11 @@ python main.py
 ```
 
 macOS / Linux:
-```
-python3.12 -m venv .venv
-source .venv/bin/activate
-python main.py
+
+Run from the project root after completing the setup steps above:
+
+```sh
+python3.12 -m venv .venv && source .venv/bin/activate && python main.py
 ```
 
 ## Troubleshooting

@@ -24,41 +24,40 @@ export class Button{
     static goto_id_value = Button.goto_id?.previousElementSibling as HTMLOutputElement
     static undo_preview_target_step = 0
     static undo_preview_is_fallback = false
-    static undo_request_in_flight = false
-    static undo_request_guard_timer = 0
+    private static undo_request_in_flight = false
+    private static undo_request_id = 0
+    private static undo_ready = false
 
     private static beginUndoRequestGuard(): boolean {
-        if( Button.undo_request_in_flight ) {
+        if( Button.undo_request_in_flight || !Button.undo_ready ) {
             return false
         }
 
         Button.undo_request_in_flight = true
-        const undo_btn = document.querySelector<HTMLButtonElement>('#undo-btn')
-        if( undo_btn ) {
-            undo_btn.disabled = true
-        }
-
-        if( Button.undo_request_guard_timer ) {
-            window.clearTimeout(Button.undo_request_guard_timer)
-        }
-        // Failsafe unlock in case the sync response is delayed or dropped.
-        Button.undo_request_guard_timer = window.setTimeout(() => {
-            Button.clearUndoRequestGuard()
-        }, 2000)
-
+        Button.undo_ready = false
+        Button.updateUndoButton()
         return true
     }
 
-    static clearUndoRequestGuard() {
-        Button.undo_request_in_flight = false
-        if( Button.undo_request_guard_timer ) {
-            window.clearTimeout(Button.undo_request_guard_timer)
-            Button.undo_request_guard_timer = 0
+    static updateUndoAvailability(request_id: number, ready: boolean) {
+        if( Button.undo_request_in_flight || request_id < Button.undo_request_id ) {
+            return
         }
+        Button.undo_request_id = request_id
+        Button.undo_ready = ready
+        Button.updateUndoButton()
+    }
 
+    static resetUndoAvailability() {
+        Button.undo_request_id = 0
+        Button.undo_ready = false
+        Button.updateUndoButton()
+    }
+
+    private static updateUndoButton() {
         const undo_btn = document.querySelector<HTMLButtonElement>('#undo-btn')
         if( undo_btn ) {
-            undo_btn.disabled = false
+            undo_btn.disabled = Button.undo_request_in_flight || !Button.undo_ready
         }
     }
 
@@ -244,7 +243,7 @@ export class Button{
         Replay.prepared_replay = false
     }
 
-    static doDebug(cmd: string, do_sync=true) {
+    static doDebug(cmd: string, do_sync=true, on_complete?: (response: XMLHttpRequest) => void) {
         Button.disablePause()
         BtnOk.setDisable(true)
 
@@ -261,9 +260,14 @@ export class Button{
                         Notify.showResponse(text)
                     }
                     Button.clean();
-                    Client.doSyncGame();
+                    if( !on_complete ) {
+                        Client.doSyncGame();
+                    }
                 }
             }
+        }
+        if( on_complete ) {
+            ajax.addEventListener('loadend', () => on_complete(ajax))
         }
         ajax.send();
     }
@@ -377,23 +381,25 @@ export class Button{
         saveAsFile(data, `save.json`)
     }
 
-    // static disableUndo() {
-    //     UI.setPromptWait()
-    //     document.querySelector<HTMLButtonElement>('#undo-btn')!.disabled = true
-    // }
-
-    // static enableUndo() {
-    //     document.querySelector<HTMLButtonElement>('#undo-btn')!.disabled = false
-    // }
-
-    static doAutoUndo() {
+    private static requestUndo(command: string) {
         if( !Button.beginUndoRequestGuard() ) {
             return
         }
         Game.setGameOver(false)
         ErrorDialog.hideError()
         BtnOk.clean()
-        Button.doDebug("/undo auto", false)
+        Button.doDebug(command, false, (response) => {
+            const request_id = response.getResponseHeader('X-Undo-Request-Id')
+            if( request_id !== null ) {
+                Button.undo_request_id = Number(request_id)
+            }
+            Button.undo_request_in_flight = false
+            Client.doSyncGame()
+        })
+    }
+
+    static doAutoUndo() {
+        Button.requestUndo("/undo auto")
     }
 
     static doAutoUndoShortcut() {
@@ -406,16 +412,7 @@ export class Button{
     }
 
     static doUndo() {
-        if( !Button.beginUndoRequestGuard() ) {
-            return
-        }
-        // document.querySelectorAll('.card').forEach( card_div => {
-        //     card_div.classList.remove(ClassName.card_shuffle)
-        // })
-        Game.setGameOver(false)
-        ErrorDialog.hideError()
-        BtnOk.clean()
-        Button.doDebug("/undo action", false)
+        Button.requestUndo("/undo action")
     }
 
     static disablePause(do_sync = false) {
@@ -819,6 +816,7 @@ export class Button{
             onClick: () => {Button.doUndo()}
         })
         Button.updateUndoPreview(Button.undo_preview_target_step, Button.undo_preview_is_fallback)
+        Button.updateUndoButton()
         Button.createButtonBase(parent_div_right, {
             text: "Redo",
             onClick: () => {Button.doRedo()}

@@ -196,8 +196,7 @@ class MainScheme(Scheme2, HasStage, EncounterCard, _FinalType):
                     self.Advance(None, effect)
                     after_message = Message.AfterMainSchemeCompleted(self, when_complete_message)
                     after_message.Send()
-            return place_message
-        return None
+        return place_message
 
     @staticmethod
     def GetPatrolFaces(effect: 'Effect') -> Sequence['CardFace']:

@@ -170,6 +170,183 @@ class TestMain(unittest.TestCase):
         self.assertTrue(ability.ignore.keyword['Patrol'](effect))
         self.assertTrue(ability.ignore.keyword['Crisis'](effect))
 
+    def test_unit_ignore_keyword_icons_resolves_upgrade_with_or_without_host(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from game.ability.condition import Condition
+        from game.ability.factory import AbilityFactory
+        from game.card.face.card_type import Event, Upgrade
+
+        ability = AbilityFactory.UnitIgnoreKeywordIcons('You', guard=True)
+        hero = object()
+        host = object()
+        effect = SimpleNamespace(this=hero)
+        controller = SimpleNamespace(GetRoleCharacter=lambda: hero)
+        upgrade = SimpleNamespace(bind_face=host, GetControlByOrOwner=lambda: controller)
+        message = SimpleNamespace(effect=SimpleNamespace(this=upgrade), keyword='Guard')
+
+        with (
+            patch.object(Upgrade, 'IsType', return_value=True),
+            patch.object(Event, 'IsType', return_value=False),
+            patch.object(Condition, 'CheckWhichCard', side_effect=lambda rule, face, _: face is hero),
+        ):
+            self.assertFalse(all(condition(effect, message) for condition in ability.conditions))
+            upgrade.bind_face = None
+            self.assertTrue(all(condition(effect, message) for condition in ability.conditions))
+
+    def test_entrapment_pays_form_change_and_discard_to_attack_scheming_villain(self):
+        from importlib import import_module
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        from cards.database import CardsDB
+        from cards.paper import Paper
+
+        card = import_module('cards.pack.jj.61024')
+        with open('./data/cards.json', encoding='utf-8') as card_data:
+            data = json.load(card_data)
+        paper = Paper.Load(next(entry for entry in data['jj'] if entry['card_id'] == '61024'), 'jj')
+        with patch.dict(CardsDB.ability_cache, clear=True), patch.dict(CardsDB.papers, {paper.card_id: paper}):
+            ability, = CardsDB.FindAbilities(paper.card_id, paper.pack, paper.set_name)
+        identity = Mock()
+        identity.CastTo.return_value = identity
+        player = Mock()
+        villain = object()
+        effect = SimpleNamespace(this=Mock(), targets=[villain], GetInitiator=lambda: player)
+        message = SimpleNamespace(trigger=villain, placed_threat=3)
+
+        self.assertEqual(ability.type, card.AbilityType.AlterEgoResponse)
+        self.assertTrue(ability.IsLabel('attack'))
+        self.assertEqual(ability.selectors[0].target_text, 'Trigger')
+        with patch.object(card.Condition, 'CheckWhichCard', return_value=True) as check:
+            self.assertTrue(all(condition(effect, message) for condition in ability.conditions))
+            check.assert_called_once_with(card.Villain, villain, effect)
+            self.assertFalse(all(condition(effect, SimpleNamespace(trigger=villain, placed_threat=0))
+                                 for condition in ability.conditions))
+
+        change_form, discard = ability.cost_funcs
+        player.IsInHeroForm.side_effect = [False, True]
+        self.assertFalse(change_form.call_fn([identity], effect, None))
+        identity.ChangeToForm.assert_called_once_with(card.Hero, effect)
+        self.assertTrue(change_form.call_fn([identity], effect, None))
+        self.assertIsInstance(discard, card.CostFunc.Discard)
+
+        ability.operation(effect, message)
+        effect.this.DealDamage.assert_called_once_with([villain], 3, effect)
+
+    def test_scheme_end_reports_threat_after_prevention(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        from game.card.face.attribute.can_scheme import CanScheme
+        from game.card.face.base import Enemy, Scheme2, Unit2
+        from game.card.face.card_type import MainScheme
+        from game.message import Message
+        from game.operate.worlds import Worlds
+
+        entrapment = import_module('cards.pack.jj.61024').GetAbilities()[0]
+        main_scheme = object.__new__(MainScheme)
+        main_scheme.target_threat = 8
+        unit = Mock()
+        unit.card.CastTo.return_value = unit
+        unit.CastTo.return_value = unit
+        scheme_property = Mock(is_basic_power=False)
+        with (
+            patch.object(MainScheme, 'GetTokens', return_value=5),
+            patch.object(Scheme2, 'PlaceThreatInternal') as place_threat,
+            patch.object(Unit2, 'IsType', return_value=True),
+            patch.object(Enemy, 'IsType', return_value=True),
+            patch.object(Worlds, 'FindMainScheme', return_value=main_scheme),
+            patch.object(Message, 'GettingEnemySchemeTarget', return_value=Mock(target_scheme=main_scheme)),
+            patch.object(Message, 'WhenUnitWouldScheme',
+                         return_value=Mock(is_be_instead=False, remove_threat_instead_of_placing=None)),
+            patch.object(Message, 'WhenEnemyActivateAgainstYou'),
+            patch.object(Message, 'WhenRecalculateSchemeValue', return_value=Mock(value=5)),
+            patch.object(Message.AfterUnitSchemeEnd, 'Send'),
+            patch.object(Message, 'AfterEnemyActivationEnd'),
+            patch('game.effect.rule.SchemeActive'),
+        ):
+            for expected in (5, 2, 0):
+                with self.subTest(expected=expected):
+                    place_threat.return_value = SimpleNamespace(value=expected) if expected else None
+                    result = CanScheme.SchemesInternal(unit, Mock(), scheme_property)
+                    self.assertEqual(result.placed_threat, expected)
+                    self.assertEqual(entrapment.conditions[-1](Mock(), result), expected > 0)
+
+    def test_replaced_effect_does_not_declare_defense(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        from game.card.face.attribute.can_defense import CanDefense
+        from game.effect.effect_invoke import EffectInvoker
+        from game.message import Message
+
+        for replaced in (True, False):
+            with self.subTest(replaced=replaced):
+                effect = Mock(is_unregister_after_exec=False)
+                effect.ability.is_play = False
+                effect.ability.is_label_defense = True
+                effect.ability.flags = SimpleNamespace(
+                    is_delay_ability=False, is_statistics=False,
+                    is_discard_pay=False, is_check_pay=True,
+                )
+                effect.ability.when = object
+                effect.cost_func.GetAll.return_value = []
+                message = Mock(send_resolve_message=True)
+                defender = effect.GetInitiator().GetIdentity()
+                with patch.object(Message, 'WhenEffectWouldResolve', return_value=Mock(is_be_instead=replaced)), \
+                     patch.object(CanDefense, 'IsType', return_value=True), \
+                     patch.object(EffectInvoker, 'InvokeOperation') as operation, \
+                     patch('engine.Engine.game', create=True):
+                    EffectInvoker.ResolveSelfInternal(effect, message, Mock(), effect, skip_cost=True)
+                self.assertEqual(defender.SpecialDefense.call_count, int(not replaced))
+                self.assertEqual(operation.call_count, int(not replaced))
+
+    def test_stealth_training_requires_exact_side_scheme_defeat(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        from game.card.face.attribute.can_place_token import CanPlaceToken
+        from game.card.face.base.scheme import Scheme2
+        from game.card.face.card_type import EncounterSideScheme, MainScheme
+        from game.message import Message
+
+        response = import_module('cards.pack.fne.60028').GetAbilities()[1]
+        condition = response.conditions[-1]
+        cases = (
+            (EncounterSideScheme, 3, True),
+            (EncounterSideScheme, 4, False),
+            (EncounterSideScheme, 2, False),
+            (MainScheme, 3, False),
+        )
+
+        for scheme_type, thwart_value, triggers in cases:
+            with self.subTest(scheme_type=scheme_type, thwart_value=thwart_value):
+                scheme = object.__new__(scheme_type)
+                state = SimpleNamespace(threat=3)
+                scheme.GetTokens = lambda name: state.threat
+                scheme.consider_as = SimpleNamespace(card_types=[])
+                scheme.card = SimpleNamespace(area=SimpleNamespace(flags=SimpleNamespace(is_victory_display=False)))
+                scheme.Defeated = Mock()
+                being_thwarted = SimpleNamespace(exactly_defeated=False)
+                removal = Mock(value=thwart_value, is_be_instead=False, cannot_be_removed=False)
+
+                def remove_tokens(value, name, effect, *, forced):
+                    state.threat -= value
+
+                with patch.object(CanPlaceToken, 'RemoveTokensInternal', side_effect=remove_tokens), \
+                     patch.object(Message, 'WhenSchemeWouldRemoveThreat', return_value=removal), \
+                     patch.object(Message, 'AfterSchemeRemoveThreat'):
+                    removed = Scheme2.RemoveThreatInternal(scheme, Mock(), thwart_value, Mock(), being_thwarted)
+
+                self.assertEqual(removed, min(3, thwart_value))
+                thwart = SimpleNamespace(would_thw_scheme_message=being_thwarted)
+                self.assertEqual(condition(None, SimpleNamespace(after_thw_messages=[thwart])), triggers)
+
     def test_innate_perception_initializes_with_starting_and_scripted_thwart(self):
         from importlib import import_module
 
@@ -185,6 +362,54 @@ class TestMain(unittest.TestCase):
 
         self.assertEqual(face.printed_starting, 1)
         self.assertEqual(len(import_module('cards.pack.jj.61036').GetAbilities()), 2)
+
+    def test_call_for_backup_initializes_player_side_scheme_attributes(self):
+        from cards.database import CardsDB
+        from game.card.face.card_type import PlayerSideScheme
+
+        CardsDB.Initialize()
+        face = PlayerSideScheme(CardsDB.FindCardPaper('40018'))
+        face.Initialize(2)
+
+        self.assertTrue(face.has_printed_cost)
+        self.assertEqual(face.printed_cost.val, 1)
+        self.assertEqual(face.start_threat, 6)
+        self.assertIn('Leadership', face.card_classes)
+
+    def test_encounter_villain_initializes_after_engine_import(self):
+        from subprocess import run
+
+        result = run([sys.executable, '-c', '\n'.join([
+            'import main',
+            'from types import SimpleNamespace',
+            'from cards.database import CardsDB',
+            'from game.card.factory import CardFactory',
+            'from game.card.face.base.enemy import Enemy',
+            'CardsDB.Initialize()',
+            'paper = CardsDB.FindCardPaper("01094")',
+            'face = CardFactory.CreateFace(paper, SimpleNamespace(GetPlayerNumIcon=lambda: 1))',
+            'assert Enemy in type(face).__mro__',
+        ])], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_restricted_upgrade_skips_limit_check_when_reattached_by_flip(self):
+        from unittest.mock import Mock, patch
+
+        from cards.database import CardsDB
+        from game.card.face.base.asset import Asset2
+        from game.card.face.card_type import Upgrade
+
+        CardsDB.Initialize()
+        upgrade = Upgrade(CardsDB.FindCardPaper('16036'))
+        identity = Mock()
+        with patch.object(Asset2, 'OnAttachTo'), \
+                patch.object(Upgrade, 'restricted', 1), \
+                patch.object(upgrade, 'CheckRestrictedLimit') as check_limit:
+            upgrade.OnAttachTo(identity, cause_by_flip=True)
+            check_limit.assert_not_called()
+
+            upgrade.OnAttachTo(identity, cause_by_flip=False)
+            check_limit.assert_called_once_with([])
 
     def test_restricted_upgrades_allow_third_play_then_prompt_discard(self):
         from types import SimpleNamespace
@@ -345,6 +570,7 @@ class TestMain(unittest.TestCase):
             {
                 "61017": "https://hallofheroeslcg.com/wp-content/uploads/2026/05/mc61_cards_squirrel-girl.png",
                 "61023": "https://hallofheroeslcg.com/wp-content/uploads/2026/05/mc61_cards_grapnel-launcher.png",
+                "61024": "https://hallofheroeslcg.com/wp-content/uploads/2026/05/mc61_cards_entrapment.png",
             },
         )
 
@@ -979,6 +1205,49 @@ class TestMain(unittest.TestCase):
         self.assertTrue(ally.discarded)
         self.assertTrue(other.discarded)
         self.assertFalse(later.discarded)
+
+    def test_web_undo_rejects_repeated_requests_until_live_prompt(self):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        from engine.device.web.server.server_sync import GameServerSync
+
+        server = GameServerSync()
+        state = Mock()
+        state.IsRunningNewGame.return_value = False
+        previous_world = SimpleNamespace(game_over=SimpleNamespace(
+            is_game_over=True, is_game_exit_or_undo=False))
+        skip = SimpleNamespace(is_skipping=False, skip_to=0)
+        console = SimpleNamespace(debug_cmds='', debug_break=False, SetCommand=Mock())
+        manager = SimpleNamespace(console=console, skip=skip, replay=SimpleNamespace(is_updated=False))
+        game = SimpleNamespace(state=state, world=previous_world, controller_manager=manager)
+        controller = SimpleNamespace(game=game, world=previous_world, manager=manager)
+        device_manager = SimpleNamespace(asking_players=[], controllers=[controller], ExitWait=Mock())
+        server.SetManager(device_manager)
+        request = SimpleNamespace(rel_url=SimpleNamespace(query={}, query_string='/undo action'), query={})
+
+        first_response = asyncio.run(server.handle_debug_command(request))
+        self.assertEqual(first_response.status, 200)
+        self.assertEqual(first_response.headers['X-Undo-Request-Id'], '1')
+
+        state.IsRunningNewGame.return_value = True
+        self.assertEqual(asyncio.run(server.handle_debug_command(request)).status, 409)
+        state.IsRunningNewGame.return_value = False
+        self.assertEqual(asyncio.run(server.handle_debug_command(request)).status, 409)
+
+        game.world = SimpleNamespace(game_over=SimpleNamespace(
+            is_game_over=False, is_game_exit_or_undo=False))
+        skip.is_skipping = True
+        self.assertEqual(asyncio.run(server.handle_debug_command(request)).status, 409)
+        skip.is_skipping = False
+        self.assertEqual(asyncio.run(server.handle_debug_command(request)).status, 409)
+        console.SetCommand.assert_called_once()
+
+        device_manager.asking_players = [0]
+        final_response = asyncio.run(server.handle_debug_command(request))
+        self.assertEqual(final_response.status, 200)
+        self.assertEqual(final_response.headers['X-Undo-Request-Id'], '2')
 
     def test_undo_keeps_only_the_last_valid_history(self):
         from types import SimpleNamespace
@@ -1959,6 +2228,73 @@ class TestMain(unittest.TestCase):
         module = __import__('game.operate.search_internal', fromlist=['SearchInternal'])
         self.assertTrue(hasattr(module, 'Select'))
         self.assertTrue(callable(module.Select.From))
+
+    def test_payback_checks_the_player_attacked_not_the_defender(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        from cards.database import CardsDB
+
+        CardsDB.Initialize()
+        paper = CardsDB.FindCardPaper('01094')
+        villain = paper.GetType()(paper)
+        controller = Mock()
+        controller.GetHero.return_value.attack = 4
+        teammate = Mock()
+        event = Mock()
+        event.GetControlByOrOwner.return_value = controller
+        event.CastTo.return_value = event
+        effect = SimpleNamespace(this=event, GetInitiator=lambda: controller, targets=[villain])
+        ability = import_module('cards.pack.drax.drax.19007').GetAbilities()[0]
+
+        for attacked_player, defender, expected in (
+            (controller, teammate, True),
+            (teammate, controller, False),
+            (None, controller, False),
+        ):
+            with self.subTest(expected=expected, attacked_player=attacked_player):
+                message = SimpleNamespace(
+                    trigger=villain,
+                    attacked=object(),
+                    attacked_you=defender,
+                    would_atk_message=SimpleNamespace(property=SimpleNamespace(against_player=attacked_player)),
+                    GetToPlayer=lambda: defender,
+                )
+                self.assertEqual(all(condition(effect, message) for condition in ability.const_condition), expected)
+                if expected:
+                    ability.operation(effect, message)
+
+        event.DealDamage.assert_called_once_with([villain], 4, effect)
+
+    def test_evaluate_threat_discount_matches_only_the_selected_copy(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        card = import_module('cards.pack.hercules.59028')
+        selected = SimpleNamespace(card_id='selected-card', copy=1)
+        other_copy = SimpleNamespace(card_id='selected-card', copy=2)
+        player = Mock()
+        register_temp = Mock(return_value=[])
+        effect = SimpleNamespace(this=Mock(effect=SimpleNamespace(RegisterTemp=register_temp)))
+
+        with patch.object(card.Search, 'PlayerCard', return_value=selected), \
+                patch.object(card.Players, 'ForEachPlayer', side_effect=lambda effect, action: action(player)):
+            card.GetAbilities()[1].operation(effect, Mock())
+
+        player.GainCard.assert_called_once_with(selected, effect)
+        cost_call, consume_call = register_temp.call_args_list
+        self.assertTrue(cost_call.kwargs['until_phase_end'])
+        for face, expected in [(selected, True), (other_copy, False)]:
+            message = SimpleNamespace(
+                to_player=player,
+                play_face=face,
+                check_effect=SimpleNamespace(this=face, ability=SimpleNamespace(is_play=True)),
+            )
+            for call in (cost_call, consume_call):
+                conditions = call.args[0].const_condition
+                self.assertEqual(all(condition(effect, message) for condition in conditions), expected)
 
     def test_ability_factory_star_import_exposes_cost_func(self):
         namespace = {}

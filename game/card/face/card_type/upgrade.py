@@ -12,7 +12,7 @@ class Upgrade(Asset2, HasModify, HasForm, HasRestricted, HasUses, HasHazard, Can
     @override
     def OnAttachTo(self, face: 'CardFace', cause_by_flip: bool):
         super().OnAttachTo(face, cause_by_flip)
-        if self.restricted:
+        if self.restricted and not cause_by_flip:
             self.CheckRestrictedLimit([])
 
     @override

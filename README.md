@@ -1,5 +1,13 @@
 The open-source of Marvel LCG digital version on [ITCH](https://irefrixs.itch.io/marvel-lcg)
 
+## Quick Start (macOS / Linux)
+
+After completing the [Install Guide](docs/install_guide.md) setup steps with Python 3.12, run this from the project root:
+
+```sh
+python3.12 -m venv .venv && source .venv/bin/activate && python main.py
+```
+
 ## Documentation
 
 | Guide                                                          | Description                       |

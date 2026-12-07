@@ -1,5 +1,5 @@
-from typing import TypeAlias
 from core import *
+from typing import TYPE_CHECKING, TypeAlias
 from game.card.face.attribute.has_starting import HasStarting
 from game.card.face.attribute.has_resources import HasResourceIcon
 from game.card.face.attribute.has_cost import HasCost
@@ -12,9 +12,11 @@ from game.ability.ability import Ability
 from game.ability.ability_type import AbilityType
 from game.ability.factory import AbilityFactory
 from game.message.sender.sender import Message
-from game.player.player import Player
 from cards.paper import Paper
 from game.element.resources import Resources
+
+if TYPE_CHECKING:
+    from game.player.player import Player
 
 class PlayerCard(CanSurge, CanAccelerationToken, CardFace):
     pass

@@ -55,6 +55,7 @@ export class Client {
             };
     
             WebSocketHandler.ws.onopen = () => {
+                Button.resetUndoAvailability()
                 UI.onConnected()
                 Client.doSyncGame();
             };
@@ -158,6 +159,8 @@ export class Client {
             max_replay_step_id: number;
             undo_target_step: number;
             undo_target_is_fallback: boolean;
+            undo_request_id: number;
+            can_undo: boolean;
             debug_message: string;
             player_id: number;
             total_players: number;
@@ -184,14 +187,13 @@ export class Client {
             max_replay_step_id  : original_data['max_replay_step_id'],
             undo_target_step    : original_data['undo_target_step'],
             undo_target_is_fallback: original_data['undo_target_is_fallback'],
+            undo_request_id     : original_data['undo_request_id'],
+            can_undo            : original_data['can_undo'],
             debug_message       : original_data['debug_message'],
             player_id           : original_data['player_id'],
             total_players       : original_data['total_players'],
             // is_skipping      : original_data['is_skipping'],
         };
-
-        const previous_game_id = UI.last_game_id
-        const previous_step_id = Game.current_step_id
 
         // if( Setting.is_hot_seat && data.ask_players.length > 0 ) {
         //     UI.updateCurrentPlayer(data.ask_players[0])
@@ -215,11 +217,12 @@ export class Client {
             // Game.asking_players == data.ask_players &&
             data.notify_texts.length == 0
         ) {
+            Button.updateUndoAvailability(data.undo_request_id, data.can_undo)
             return
         }
 
-        if( previous_game_id != data.game_id || previous_step_id != data.current_step_id ) {
-            Button.clearUndoRequestGuard()
+        if( !data.can_undo ) {
+            Button.updateUndoAvailability(data.undo_request_id, false)
         }
 
         Game.current_step_id = data.current_step_id
@@ -235,6 +238,7 @@ export class Client {
         console.log(`render: ${data['render_id']} game_id: ${data['game_id']} ask: ${Game.asking_players}`)
         if( data.render_id == -1 ) {
             UI.prompt.setPromptGameOver()
+            Button.updateUndoAvailability(data.undo_request_id, data.can_undo)
             return
         }
         if( UI.last_game_id != data.game_id ) {
@@ -327,6 +331,7 @@ export class Client {
             UI.updateTimerBar(remaining_time, max_timeout, Game.world_descriptor.round_id, Game.current_step_id)
             Client.tryGetAsk()
         }
+        Button.updateUndoAvailability(data.undo_request_id, data.can_undo)
     }
 
     private static clean_render_info(renderInfo: string) {

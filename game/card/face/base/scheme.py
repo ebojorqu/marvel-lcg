@@ -147,6 +147,7 @@ class Scheme2(HasAmplify, HasHazard, CanHinder, CanPlaceCounter, HasAssault, Has
             remove_message = Message.WhenSchemeWouldRemoveThreat(self, by_face, value, by_effect, thw_message)
             remove_message.Send()
             if remove_message.value and not remove_message.is_be_instead and not remove_message.cannot_be_removed:
+                exactly_removed_all = remove_message.value == self.threat
                 threat = min(self.threat, remove_message.value)
                 super().RemoveTokensInternal(threat, 'threat', by_effect, forced=True)
                 message = Message.AfterSchemeRemoveThreat(self, threat, by_effect, remove_message)
@@ -156,6 +157,8 @@ class Scheme2(HasAmplify, HasHazard, CanHinder, CanPlaceCounter, HasAssault, Has
                     not MainScheme.IsType(self) and \
                     not self.card.area.flags.is_victory_display:
                     self.Defeated(by_face, by_effect, thw_message)
+                    if thw_message is not None:
+                        thw_message.exactly_defeated = exactly_removed_all
                 return threat
         return 0
 

@@ -313,7 +313,7 @@ class CardFinder(metaclass=Tracker.Meta):
         CardFinder.Checks2 = Checks2
 
         self.always_false: bool = False
-        self.is_empty = not self.params
+        self.is_empty = not (self.params or self.check_face_fns or self.check_effect_fns)
 
     def Check(self, face: 'CardFace', effect: 'Effect|None'=None) -> bool:
         ...

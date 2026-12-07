@@ -74,6 +74,8 @@ class GameServerSocket(GameServerBase):
                 max_replay_step_id  = game.controller_manager.replay.GetReplayOperationLen(),
                 undo_target_step    = undo_target_step,
                 undo_target_is_fallback = undo_target_is_fallback,
+                undo_request_id     = self.undo_request_id,
+                can_undo            = self.CanUndo(),
                 player_id           = player_id,
                 total_players       = world.started_player_num if world else 0
                 # game.controller_manager.skip.is_skipping,

@@ -9,7 +9,6 @@ from game.card.face.base.enemy import Enemy
 from game.card.face.card_face import CardFace
 from game.ability.ability import Ability
 from game.message.sender.sender import Message
-from game.player.player import Player
 from game.deck.deck import Deck
 from cards.paper import Paper
 from game.element.damage_property import DamageProperty
@@ -75,6 +74,8 @@ class Villain(Enemy, HasStage, HasAccelerationIcon, HasHazard, HasAmplify, HasVi
 
     @override
     def CanBeAttackBy(self, effect: 'Effect') -> bool:
+        from game.player.player import Player
+
         if not effect.IsIgnoreKeyword('Guard', effect) and type(effect.initiator) is Player:
             for minion in effect.GetInitiator().GetEngagedMinions():
                 if minion.IsGuard():

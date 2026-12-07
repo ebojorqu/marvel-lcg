@@ -17,6 +17,7 @@ BREAK_WHEN_LOAD_ONLINE_IMAGE = ConfigVariables.Bool('break_when_load_online_imag
 IMAGE_URL_OVERRIDES = {
     "61017": "https://hallofheroeslcg.com/wp-content/uploads/2026/05/mc61_cards_squirrel-girl.png",
     "61023": "https://hallofheroeslcg.com/wp-content/uploads/2026/05/mc61_cards_grapnel-launcher.png",
+    "61024": "https://hallofheroeslcg.com/wp-content/uploads/2026/05/mc61_cards_entrapment.png",
 }
 
 class Cache:

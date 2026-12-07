@@ -8,7 +8,7 @@ def GetAbilities() -> Sequence['Ability']:
         this = effect.this.CastTo(Event)
         Unused(this)
 
-        player = message.GetToPlayer()
+        player = effect.GetInitiator()
         value = player.GetHero().attack
         this.DealDamage(effect.targets, value, effect)
 
@@ -17,8 +17,12 @@ def GetAbilities() -> Sequence['Ability']:
         AbilityFactory.AfterUnitAttackUnit(
             AbilityType.HeroResponse,
             Villain,
-            "You",
-            payback
+            None,
+            payback,
+            conditions=[
+                lambda effect, message:
+                    message.would_atk_message.property.against_player == effect.this.GetControlByOrOwner(),
+            ],
         ).SetPlay().SetLabel('attack')
         .SetTarget(Villain)
     ]

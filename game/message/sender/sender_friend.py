@@ -134,6 +134,7 @@ class SenderFriend:
             self.would_thw_message: Final = would_thw_message
             self.would_message: Final = would_thw_message
             self.who_make_thwart: Final = would_thw_message.trigger
+            self.exactly_defeated = False
             # Render.Print(f'{unit} thwarted {scheme}, value {value}', unit, scheme)
             super().__init__(trigger=would_thw_message.trigger, end_event=Message.AfterUnitThwartScheme)
             self.AddRelatedFace(scheme)

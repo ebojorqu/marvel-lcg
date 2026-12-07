@@ -4,7 +4,6 @@ from game.card.face.attribute.has_acceleration_icon import HasAccelerationIcon
 from game.card.face.card_face import CardFace
 from game.ability.ability import Ability
 from game.message.sender.sender import Message
-from game.player.player import Player
 from cards.paper import Paper
 
 class SchemeSide2(HasAccelerationIcon, Scheme2):

@@ -212,7 +212,10 @@ var cardPreview
             let details2 = details.cloneNode(true)
 
             details2.style.display = "flex"
-            details2.querySelectorAll("button").forEach(e => {
+            const buttons = Array.from(details2.querySelectorAll("button"))
+                .sort((first, second) => first.value.localeCompare(second.value))
+            details2.replaceChildren(...buttons)
+            buttons.forEach(e => {
                 e.onclick = async () => {
                     e.parentNode.querySelectorAll("button").forEach(e2 => {
                         e2.classList.remove('click')

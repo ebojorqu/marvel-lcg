@@ -14,6 +14,8 @@ class GameServerBase(WebServer):
 
     def __init__(self) -> None:
         super().__init__()
+        self.undo_request_id = 0
+        self.undo_world_id = None
 
     def SetManager(self, manager: 'WebDeviceManager'):
         self.device_manager = manager
@@ -49,4 +51,14 @@ class GameServerBase(WebServer):
     def game(self):
         controller = self.device_manager.controllers[0]
         return controller.game
+
+    def CanUndo(self) -> bool:
+        game = self.game
+        world = game.world
+        if not world or game.state.IsRunningNewGame() or game.controller_manager.skip.is_skipping:
+            return False
+        game_over = world.game_over
+        return bool(self.device_manager.asking_players) or (
+            id(world) != self.undo_world_id and game_over.is_game_over and not game_over.is_game_exit_or_undo
+        )
 

@@ -1,12 +1,16 @@
-from core import *
-from game.card.face import *
-from game.card.face.base.final_type import FinalType as _FinalType
-from game.ability import *
-from game.ability.factory import *
-from game.message import *
+from core import List, final, override
+from game.ability.ability import Ability
+from game.ability.factory import AbilityFactory
+from game.card.face.attribute.has_amplify import HasAmplify
+from game.card.face.attribute.has_crisis import CanCrisis
+from game.card.face.attribute.has_victory import HasVictory
+from game.card.face.base.card_player import ClassCard
+from game.card.face.base.final_type import FinalType
+from game.card.face.base.scheme_side import SchemeSide2
+from game.message import Message
 
 @final
-class PlayerSideScheme(SchemeSide2, CanCrisis, HasAmplify, HasVictory, ClassCard, _FinalType):
+class PlayerSideScheme(SchemeSide2, CanCrisis, HasAmplify, HasVictory, ClassCard, FinalType):
 
     @override
     def GetAbilities(self) -> List['Ability']:
