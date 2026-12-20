@@ -726,7 +726,8 @@ export class Effect {
                         can_select_all_as_target = false
                     }
 
-                    if( (can_select_all_as_target || ButtonSetting.auto_target_forced) && 
+                    if( !Effect.select_effect_obj.require_explicit_choice &&
+                        (can_select_all_as_target || ButtonSetting.auto_target_forced) &&
                         !ButtonSetting.is_replay &&
                         ButtonSetting.auto_target )
                     {
@@ -760,7 +761,8 @@ export class Effect {
                         SelectStep.setTargets(true)
                     }
 
-                    if( can_select_all_as_target &&
+                    if( !Effect.select_effect_obj.require_explicit_choice &&
+                        can_select_all_as_target &&
                         can_auto_activate &&
                         ButtonSetting.auto_target &&
                         !ButtonSetting.is_replay

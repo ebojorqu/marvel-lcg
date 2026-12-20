@@ -56,13 +56,13 @@ def GetStatisticsRule() -> List['Ability']:
         if type(message.by_effect) is Consequential:
             return
 
-        # Attack damage should be attributed to the real attack source (`trigger`).
-        # Non-attack effect damage (e.g. upgrades/supports) should be attributed
-        # to the resolving effect card (`by_effect.this`) so those cards appear
-        # in endgame statistics.
         source = message.trigger
-        if not message.IsFromAttack() and PlayerCard.IsType(message.by_effect.this):
-            source = message.by_effect.this
+        effect_card = message.by_effect.this
+        attack = message.would_atk_message
+        if attack is None and PlayerCard.IsType(effect_card):
+            source = effect_card
+        elif attack is not None and attack.by_effect is message.by_effect and not attack.IsBasicAttack() and Event.IsType(effect_card):
+            source = effect_card
 
         Engine.game.session.statistics.Add(source, message.dealt_damage, 'damage_dealt')
         Engine.statistics.RecordValue("total_damage_dealt", message.dealt_damage)

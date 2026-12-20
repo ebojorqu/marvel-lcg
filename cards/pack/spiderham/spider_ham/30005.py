@@ -15,11 +15,12 @@ def GetAbilities() -> Sequence['Ability']:
     return [
         AbilityFactory.WhenPlayerRevealCard(
             AbilityType.HeroInterrupt,
-            "You",
+            "AnyPlayer",
             None,
             "All",
             i_dont_think_so,
             from_encounter=True,
+            conditions=[lambda effect, message: message.to_player == effect.this.GetOwnerPlayer()],
         ).SetPlay().SetLabel()
         .SetCostFunc(CostFunc.Counter(Select.From("YourIdentity"), 1, 'toon'))
     ]

@@ -60,6 +60,7 @@ class Ability:
         self.play_cost: Cost|None = None
 
         self.default_choose = False
+        self.require_explicit_choice = False
 
         self.selectors: List['Selector|None'] = [] # Only use the first one, the others are used to check if it has the legal target, remove "Zero" in range
         self.cost_funcs: List[CostFunc.Base] = []

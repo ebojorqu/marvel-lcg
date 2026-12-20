@@ -6,6 +6,176 @@ from build import Build
 
 class TestMain(unittest.TestCase):
 
+    def test_i_dont_think_so_requires_owner_to_reveal_from_encounter_deck(self):
+        from importlib import import_module
+        from unittest.mock import Mock
+
+        ability, = import_module('cards.pack.spiderham.spider_ham.30005').GetAbilities()
+        effect, owner, teammate, message = Mock(), Mock(), Mock(), Mock()
+        effect.this.GetOwnerPlayer.return_value = owner
+        effect.GetInitiator.return_value = teammate
+        message.trigger.CanResolveWhenRevealed.return_value = True
+        message.CanBeCancel.return_value = True
+
+        for revealer, from_encounter, expected in (
+            (owner, True, True), (teammate, True, False), (owner, False, False),
+        ):
+            with self.subTest(owner_reveals=revealer is owner, from_encounter=from_encounter):
+                message.to_player = revealer
+                message.IsFromEncounterDeck.return_value = from_encounter
+                self.assertEqual(all(condition(effect, message) for condition in ability.conditions), expected)
+
+    def test_keeping_secrets_offers_discard_or_surge_without_targets(self):
+        from importlib import import_module
+        from unittest.mock import Mock, call, patch
+
+        card = import_module('cards.pack.sm.spider_man_miles_morales.27056')
+        with patch.object(card.AbilityFactory, 'WhenThisObligationGiveToYou') as trigger:
+            card.GetAbilities()
+            resolve = trigger.call_args.args[0]
+
+        for count, discarded in ((0, 0), (1, 0), (1, 1), (2, 2)):
+            with self.subTest(supports=count, discarded=discarded):
+                player = Mock()
+                player.IsAlterEgo.return_value = True
+                message = Mock()
+                message.GetGaveToPlayer.return_value = player
+                effect = Mock()
+                obligation = effect.this.CastTo.return_value
+                supports = [Mock() for index in range(count)]
+                in_play = [Mock(), *supports]
+
+                with patch.object(card, 'YouMayFlipToYourAlterEgoForm'), \
+                     patch.object(card.AbilityFactory, 'ForChoiceAbility', wraps=card.AbilityFactory.ForChoiceAbility) as choice, \
+                     patch.object(card, 'CardFinder') as finder, \
+                     patch.object(card.Worlds, 'GetOnFieldCards', return_value=in_play), \
+                     patch.object(card.Faces, 'DiscardAll', side_effect=[supports[:discarded], [obligation]]) as discard, \
+                     patch.object(card, 'ThisCardGainSurge') as surge:
+                    finder.return_value.Checks.return_value = supports
+                    resolve(effect, message)
+
+                    by_effect, exhaust_choice, discard_choice = player.ChooseAbilities.call_args.args
+                    self.assertIs(by_effect, effect)
+                    self.assertTrue(exhaust_choice.cost_funcs)
+                    self.assertFalse(discard_choice.selectors)
+                    choice.call_args_list[1].args[1]([])
+
+                    finder.assert_called_once_with(names=['Ganke Lee', 'Jefferson Davis'], canbe_discard=True)
+                    finder.return_value.Checks.assert_called_once_with(in_play, effect)
+                    self.assertEqual(discard.call_args_list, [call(supports, effect), call([obligation], effect)])
+                    self.assertEqual(surge.call_args_list, [] if discarded else [call(effect)])
+
+    def test_across_the_spider_verse_prompts_for_a_discarded_ally(self):
+        from importlib import import_module
+        from unittest.mock import Mock, patch
+
+        card = import_module('cards.pack.sm.27018')
+
+        with patch.object(card.AbilityFactory, 'WhenInYourPlayTurn') as trigger:
+            card.GetAbilities()
+            resolve = trigger.call_args.args[1]
+
+        for count in (0, 1, 2):
+            with self.subTest(eligible_allies=count):
+                allies = [Mock() for index in range(count)]
+                discard = [Mock(), *allies]
+                player = Mock()
+                player.discard_pile.Get.return_value = discard
+                effect = Mock()
+                effect.GetInitiator.return_value = player
+
+                def choose(by_effect, ability):
+                    if not ability.require_explicit_choice:
+                        return []
+                    self.assertIs(effect, by_effect)
+                    for ally in allies:
+                        ally.PutIntoPlay.assert_not_called()
+                    return [Mock(targets=allies[-1:])]
+
+                player.ChooseAbilities.side_effect = choose
+                with patch.object(card, 'CardFinder') as finder, patch.object(card.Select, 'From') as select:
+                    finder.return_value.Checks.return_value = allies
+                    resolve(effect, Mock())
+                finder.assert_called_once_with(card_type=card.Ally, trait='WEB-WARRIOR')
+                finder.return_value.Checks.assert_called_once_with(discard)
+
+                if not allies:
+                    select.assert_not_called()
+                    player.ChooseAbilities.assert_not_called()
+                    continue
+
+                select.assert_any_call(faces=allies, range=(1, 1), by_search=True, not_move=True)
+                allies[-1].PutIntoPlay.assert_called_once_with(player, effect)
+                for other in discard[:-1]:
+                    other.PutIntoPlay.assert_not_called()
+                self.assertEqual(player.ChooseAbilities.call_count, 2)
+
+    def test_explicit_forced_choice_prompts_even_with_one_target(self):
+        from unittest.mock import Mock, patch
+        from engine import Engine
+        from game.player.action.player_action import PlayerAction
+
+        player = Mock(is_eliminated=False)
+        controller = player.GetController.return_value
+        action = Mock()
+        action.GetPlayer.return_value = player
+        target = Mock()
+        effect = Mock(must_choose=True)
+        effect.ability.require_explicit_choice = True
+        effect.ability.is_play = False
+        effect.context.only_work_when_no_other_options = False
+        effect.context.target_range = (1, 1)
+        effect.context.all_legal_targets = [target]
+        message = Mock()
+        message.world.is_game_over = False
+        controller.ChoiceOne.return_value = (effect, False)
+
+        with patch.object(Engine, 'game', Mock(), create=True):
+            selected = PlayerAction.ChoiceAndSpellEffect(action, [effect], message, 'Forced', forced=True)
+
+        self.assertEqual(selected, (effect, False))
+        controller.ChoiceOne.assert_called_once_with(
+            [effect], None, message, 'Forced', True, starts_undo_action=False,
+        )
+
+    def test_second_chance_offers_each_player_an_optional_shuffle(self):
+        from importlib import import_module
+        from unittest.mock import Mock, patch
+
+        card = import_module('cards.pack.jj.61028')
+        first_card = Mock()
+        second_card = Mock()
+        other_card = Mock()
+        first_card.IsClass.return_value = True
+        second_card.IsClass.return_value = True
+        other_card.IsClass.return_value = False
+        accepting = Mock()
+        accepting.discard_pile.Get.return_value = [first_card, other_card, second_card]
+        declining = Mock()
+        declining.discard_pile.Get.return_value = [first_card]
+        ineligible = Mock()
+        ineligible.discard_pile.Get.return_value = [other_card]
+        accepting.ChooseAbilities.side_effect = lambda effect, choice, **kwargs: choice([])
+        effect = Mock()
+
+        with patch.object(card.AbilityFactory, 'WhenSchemeBeDefeated') as trigger, \
+             patch.object(card.Players, 'ForEachPlayer', side_effect=lambda effect, action: [
+                 action(player) for player in (accepting, declining, ineligible)
+             ]), \
+             patch.object(card.ClassCard, 'IsType', return_value=True), \
+             patch.object(card.AbilityFactory, 'ForChoiceAbility', side_effect=lambda name, callback: callback), \
+             patch.object(card.Faces, 'ShuffleAllTo') as shuffle:
+            card.GetAbilities()
+            ability_type, target, resolve = trigger.call_args.args
+            self.assertEqual((ability_type, target), (card.AbilityType.WhenDefeated, "This"))
+            resolve(effect, Mock())
+
+        self.assertEqual(accepting.ChooseAbilities.call_args.kwargs, {'forced': False})
+        self.assertEqual(declining.ChooseAbilities.call_args.kwargs, {'forced': False})
+        ineligible.ChooseAbilities.assert_not_called()
+        other_card.IsClass.assert_called_with('IdentitySpecific')
+        shuffle.assert_called_once_with([first_card, second_card], accepting.player_deck, effect)
+
     def test_righteous_purpose_grants_constant_stats_at_exactly_one_health(self):
         from importlib import import_module
         from types import SimpleNamespace
@@ -276,6 +446,59 @@ class TestMain(unittest.TestCase):
                     self.assertEqual(result.placed_threat, expected)
                     self.assertEqual(entrapment.conditions[-1](Mock(), result), expected > 0)
 
+    def test_pinpoint_redirects_discard_cost_and_shuffles_after_insertion(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        from game.card.card import Card
+        from game.message import Message, Message2
+
+        pinpoint = import_module('cards.pack.ironheart.29035').GetAbilities()[1]
+        card = Mock()
+        face = card.face
+        face.card = card
+        pinpoint_effect = Mock()
+        resource_effect = Mock()
+        source = Mock(flags=SimpleNamespace(is_deck=False, is_in_play=True, is_obligations_area=False))
+        discard_pile = Mock()
+        deck = Mock(flags=SimpleNamespace(
+            is_boost_area=False, is_dealt_encounter=False, is_in_play=False,
+            is_in_hand=False, is_discards=False, is_place_card_area=False,
+        ))
+        face.GetOwnerPlayer.return_value.player_deck = deck
+        card.area = source
+        card.IsAsOtherCard.return_value = False
+        deck.Insert.side_effect = lambda index, moved, target_game_area: setattr(moved, 'area', deck)
+
+        def shuffle(effect):
+            self.assertIs(card.area, deck)
+
+        def redirect(message):
+            pinpoint.operation(pinpoint_effect, message)
+            return not message.cannot
+
+        face.OnWhenCardWouldMoveToArea.side_effect = redirect
+        deck.Shuffle.side_effect = shuffle
+        card.CheckIfCanDiscard.side_effect = lambda *args, **kwargs: (
+            Card.CheckIfCanMove(card, discard_pile, resource_effect, ui_group=True), Mock()
+        )
+        card.MoveToAreaInternal.side_effect = lambda *args, **kwargs: Card.MoveToAreaInternal(card, *args, **kwargs)
+
+        with (
+            patch.object(Message2, '__init__'),
+            patch.object(Message2, 'AddRelatedFace'),
+            patch.object(Message2, 'world', card.world, create=True),
+            patch.object(Message.WhenCardWouldMoveToArea, 'Present_Activate'),
+            patch.object(Message, 'CardsShuffleToDeck_Text'),
+            patch.object(Message, 'AfterCardDiscard'),
+            patch.object(Message, 'AfterCardLeavePlay'),
+        ):
+            self.assertTrue(Card.Discard(card, resource_effect))
+
+        discard_pile.Insert.assert_not_called()
+        deck.Shuffle.assert_called_once_with(pinpoint_effect)
+
     def test_replaced_effect_does_not_declare_defense(self):
         from types import SimpleNamespace
         from unittest.mock import Mock, patch
@@ -304,6 +527,37 @@ class TestMain(unittest.TestCase):
                     EffectInvoker.ResolveSelfInternal(effect, message, Mock(), effect, skip_cost=True)
                 self.assertEqual(defender.SpecialDefense.call_count, int(not replaced))
                 self.assertEqual(operation.call_count, int(not replaced))
+
+    def test_attack_thwart_events_replace_their_effect_with_all_matching_statuses(self):
+        from importlib import import_module
+        from unittest.mock import Mock
+
+        from game.message import Message
+
+        for card_module in ('cards.pack.fne.60050', 'cards.pack.gam.18020', 'cards.pack.gam.gamora.18004'):
+            ability = import_module(card_module).GetAbilities()[-1]
+            for first, other in (('Stunned', 'Confused'), ('Confused', 'Stunned')):
+                status_ability = next(
+                    candidate for candidate in import_module(f'cards.pack.status.{first.lower()}').GetAbilities()
+                    if candidate.when is Message.WhenEffectWouldResolve
+                )
+                for second_active in (True, False):
+                    with self.subTest(card=card_module, first=first, second_active=second_active):
+                        message = Mock(spec=Message.WhenEffectWouldResolve, effect=Mock(ability=ability))
+                        status_effect = Mock()
+                        identity = status_effect.this.CastTo.return_value.GetBindFace.return_value
+                        identity.GetBuff.return_value = False
+                        getattr(identity, f'Is{other}').return_value = second_active
+
+                        status_ability.operation(status_effect, message)
+
+                        message.SetBeInstead.assert_called_once_with(status_effect)
+                        getattr(identity, f'Discard{first}').assert_called_once_with(status_effect, rule='Steady')
+                        discard_other = getattr(identity, f'Discard{other}')
+                        if second_active:
+                            discard_other.assert_called_once_with(status_effect, rule='Steady')
+                        else:
+                            discard_other.assert_not_called()
 
     def test_stealth_training_requires_exact_side_scheme_defeat(self):
         from importlib import import_module
@@ -515,6 +769,42 @@ class TestMain(unittest.TestCase):
         self.assertEqual(action.labels, ['attack', 'thwart'])
         event.DealDamage.assert_called_once_with(effect.targets, 4, effect)
         event.RemoveThreatFromSchemes.assert_called_once_with(effect.targets2, 4, effect)
+
+    def test_victory_stats_credit_damage_to_the_event_that_initiated_the_attack(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        from engine import Engine
+        from game.card.face.card_type import Event
+        from game.message import Message
+        from game.rule.statistics import GetStatisticsRule
+
+        _, damage_rule = [rule for rule in GetStatisticsRule() if rule.when is Message.AfterFaceDealDamage]
+        attacker = Mock()
+        event = Mock()
+        effect = SimpleNamespace(this=event)
+        basic_effect = SimpleNamespace(this=attacker)
+        statistics = Mock()
+        game = SimpleNamespace(session=SimpleNamespace(statistics=statistics))
+
+        cases = (
+            ('event attack', effect, False, event),
+            ('event grants a basic attack', effect, True, attacker),
+            ('event modifies another attack', basic_effect, False, attacker),
+        )
+        with patch.object(Engine, 'game', game, create=True), \
+             patch.object(Engine, 'statistics', Mock(), create=True), \
+             patch.object(Event, 'IsType', side_effect=lambda face: face is event):
+            for name, attack_effect, basic, expected in cases:
+                with self.subTest(name=name):
+                    statistics.reset_mock()
+                    attack = Mock(by_effect=attack_effect)
+                    attack.IsBasicAttack.return_value = basic
+                    message = SimpleNamespace(
+                        trigger=attacker, by_effect=effect, would_atk_message=attack, dealt_damage=4,
+                    )
+                    damage_rule.operation(None, message)
+                    statistics.Add.assert_called_once_with(expected, 4, 'damage_dealt')
 
     def test_missing_online_card_image_is_an_expected_cache_miss(self):
         from unittest.mock import Mock, patch
@@ -739,6 +1029,110 @@ class TestMain(unittest.TestCase):
 
         ultron_finder = CardFinder2("DRONE", __import__('game.card.face.card_type', fromlist=['Minion']).Minion)
         self.assertEqual(len(ultron_finder.params), 2)
+
+    def test_cameo_finds_signature_allies_only_for_absent_identities(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        from cards.database import CardsDB
+        from game.card.factory import CardFactory
+        from game.operate.faces import Faces
+        from game.operate.worlds import Worlds
+
+        cameo = import_module('cards.pack.wonder_man.58031').GetAbilities()[0]
+        papers = {
+            '30002': SimpleNamespace(type='Ally', desc={'Class': 'Hero'}, set_name='Spider-Ham'),
+            '31003': SimpleNamespace(type='Ally', desc={'Class': 'Hero'}, set_name='SP//dr'),
+            '01011': SimpleNamespace(type='Ally', desc={'Class': 'Hero'}, set_name='Captain Marvel'),
+            '58031': SimpleNamespace(type='Support', desc={'Class': 'Leadership'}, set_name=''),
+        }
+        for absent_identity in ('Captain Marvel', None):
+            with self.subTest(absent_identity=absent_identity):
+                effect = Mock()
+                player = effect.GetInitiator.return_value
+                player.IsName.side_effect = lambda name: name == 'Spider-Ham'
+                spdr = Mock()
+                spdr.IsName.side_effect = lambda name: name == 'SP//dr'
+                captain_marvel = Mock()
+                captain_marvel.IsName.side_effect = lambda name: name == 'Captain Marvel'
+                players = [player, spdr] if absent_identity else [player, spdr, captain_marvel]
+                player.AskChoosePaper.return_value = '01011'
+
+                with (
+                    patch.object(CardsDB, 'papers', papers),
+                    patch.object(Worlds, 'GetPlayers', return_value=players),
+                    patch.object(CardFactory, 'GenerateCard') as generate,
+                    patch.object(Faces, 'ShuffleAllTo') as shuffle,
+                    patch.object(Faces, 'RemoveAllFromGame') as remove,
+                ):
+                    cameo.operation(effect, Mock())
+
+                if absent_identity:
+                    player.AskChoosePaper.assert_called_once_with(['01011'])
+                    shuffle.assert_called_once_with([generate.return_value.face], player.player_deck, effect)
+                else:
+                    player.AskChoosePaper.assert_not_called()
+                    generate.assert_not_called()
+                    shuffle.assert_not_called()
+                player.DiscardHandCards.assert_called_once_with((2, 2), effect)
+                remove.assert_called_once_with([effect.this.CastTo.return_value], effect)
+
+    def test_player_card_setup_runs_after_opening_draw_and_mulligan(self):
+        from unittest.mock import Mock, call, patch
+
+        from game.card.face import HasSetup, PlayerCard
+        from game.message import Message
+        from game.operate.worlds import Worlds
+        from game.world.world import World
+
+        sequence = Mock()
+        cameo = Mock(printed_setup=1)
+        cameo.IsInPlay.return_value = True
+        sequence.attach_mock(cameo.ProcessSetup, 'put_cameo_into_play')
+        sequence.attach_mock(cameo.Setup, 'resolve_cameo')
+        player = Mock(set_aside_obligations=[])
+        player.player_deck.GetAll.side_effect = [[cameo], [], []]
+        player.set_aside_nemesis_sets.GetAll.return_value = []
+        sequence.attach_mock(player.DrawUp, 'draw')
+        sequence.attach_mock(player.phase.ResolveMulligans, 'mulligan')
+        sequence.attach_mock(player.GetIdentity.return_value.Setup, 'resolve_identity')
+        world = Mock(const_players=[player], additional_decks=[], is_game_over=False)
+        world.scene.players = [Mock()]
+        world.GetScenario.return_value.encounter_deck.GetAll.return_value = []
+        world.rule.mode_skirmish = False
+        world.rule.disable_setup_draw_cards = False
+        world.rule.disable_resolve_mulligans = False
+        world.rule.additional_resolve_mulligans = False
+        world.rule.ex_start_hand_size = 0
+        game_rule = Mock()
+        mulligan = Mock()
+
+        with (
+            patch('game.effect.rule.GameRule', return_value=game_rule),
+            patch('game.world.world.JobManager.Simultaneous', side_effect=lambda run, players: run(players[0])),
+            patch.object(HasSetup, 'IsType', side_effect=lambda face: face is cameo),
+            patch.object(PlayerCard, 'IsType', side_effect=lambda face: face is cameo),
+            patch.object(Worlds, 'GetAllMainSchemes', return_value=[Mock()]),
+            patch.object(Worlds, 'GetAllVillains', return_value=[]),
+            patch.object(Message, 'TextRender'),
+            patch.object(Message, 'WhenGameInitialize'),
+            patch.object(Message, 'WhenGameBeginSetup', return_value=Mock(
+                skip_put_villain_into_play=True, skip_create_encounter_deck=True,
+            )),
+            patch.object(Message, 'WhenCampaignSetup'),
+            patch.object(Message, 'WhenPlayerResolveMulligans', return_value=mulligan),
+            patch.object(Message, 'WhenGameWouldBegin'),
+        ):
+            World.Initialize(world)
+
+        self.assertEqual(sequence.mock_calls, [
+            call.put_cameo_into_play(game_rule),
+            call.draw('Max', game_rule),
+            call.mulligan(mulligan),
+            call.resolve_identity(False),
+            call.resolve_cameo(False),
+        ])
 
     def test_setup_cards_put_into_play_honors_set_aside_source_without_prompting(self):
         from types import SimpleNamespace
@@ -1871,6 +2265,64 @@ class TestMain(unittest.TestCase):
         finally:
             Engine.game = old_game
             player_action_module.Message = old_message
+
+    def test_choice_reprompts_when_required_target_is_missing(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        from engine.controller.controller import Controller
+        from engine.controller.module.skip import SkipModule
+        from engine.lib import Json
+        from game.render.descriptor.effect import EffectDescriptor
+        from game.scene.replay.operation import CommandDescriptor, OperationDescriptor
+
+        for from_replay in (False, True):
+            with self.subTest(from_replay=from_replay):
+                target = Mock()
+                target.card.object_id = 10
+                target.GetReplayText.return_value = 'c10 scheme'
+                targets = []
+                effect = Mock(object_id=6, targets=targets)
+                effect.this.card.object_id = 1
+                effect.this.paper.card_id = '18001a'
+                effect.Render.return_value = EffectDescriptor(6, 'THW', 1, 1, [10], [1, 1], {}, '', (0, 0), [], '', False)
+                effect.GetReplayText.return_value = 'e6 THW c1 18001a'
+                effect.context = SimpleNamespace(target_range=(1, 1), all_legal_targets=[target],
+                                                 targets_internal=targets, paid_this_res_effects=[])
+                message = Mock(name='WhenPlayerInTurn', prompt=None)
+                message.world.scene.is_puzzle = False
+                message.world.is_game_over = False
+                message.world.render.CalculateCRC.return_value = ['crc']
+                invalid = CommandDescriptor('e6 THW c1 18001a')
+                valid = Json.Dumps(CommandDescriptor('6', ['10']))
+                skip = SkipModule()
+                replay = Mock(current_step_id=3, replay_step_id=3, is_updated=False)
+                replay.GetReplayOperation.return_value = (None, True)
+                replies = [Json.Dumps(invalid), valid]
+                if from_replay:
+                    skip.SetSkipTo(4)
+                    replay.GetReplayOperation.return_value = (OperationDescriptor(3, str(message), invalid), True)
+                    replies = [valid]
+
+                controller = Mock(player_id=1)
+                controller.manager = SimpleNamespace(skip=skip, replay=replay, console=Mock())
+                controller.manager.console.Execute.return_value = False
+                controller.manager.console.TryBreak.return_value = False
+                controller.game.state.is_running = True
+                controller.world = message.world
+                controller.input.GetInput.side_effect = replies
+                with patch('engine.controller.controller.Log.FailedTrace', side_effect=AssertionError('Unexpected choice error')):
+                    selected, interrupted = Controller.ChoiceOne(
+                        controller, [effect], None, message, SimpleNamespace(name='Action'), False,
+                    )
+
+                self.assertIs(selected, effect)
+                self.assertFalse(interrupted)
+                self.assertEqual(selected.targets, [target])
+                self.assertEqual(controller.input.GetInput.call_count, len(replies))
+                message.world.render.ErrorOccurred.assert_not_called()
+                replay.Push.assert_called_once()
+                self.assertEqual(replay.Push.call_args.args[0].effect.targets, ['c10 scheme'])
 
     def test_replay_push_count_tracks_recorded_operations(self):
         from types import SimpleNamespace

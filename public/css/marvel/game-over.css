@@ -131,7 +131,16 @@
     background-color: darkgreen;
 }
 
-#game-over-buttons button:hover {
+#game-over-undo-btn {
+    background-color: #345983;
+}
+
+#game-over-undo-btn:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+
+#game-over-buttons button:enabled:hover {
     color: black;
     /* background-color: gray; */
     background-color: darkgray;

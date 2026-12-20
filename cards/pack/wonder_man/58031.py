@@ -22,7 +22,7 @@ def GetAbilities() -> Sequence['Ability']:
             effect,
             initiator,
             card_type=Ally,
-            card_class="IdentitySpecific",
+            card_class="Hero",
             check_fn=check_ally,
         )
 

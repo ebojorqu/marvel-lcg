@@ -607,6 +607,7 @@ class Effect(Object):
             select_rule_param=select_rule_param,
             target_must_include_traits=[f"t_{x}" for x in target_must_include_traits],
             failure_reason=failure_reason,
-            is_search=is_search
+            is_search=is_search,
+            require_explicit_choice=self.ability.require_explicit_choice,
         )
 

@@ -422,7 +422,9 @@ class Card(Object):
         if not into_area.flags.is_in_play and from_area.flags.is_in_play:
             self.state.is_leaving_play = True
 
-            would_leave_play_message = Message.WhenCardWouldLeavePlay(up_face, from_area, into_area, by_effect, False)
+            would_leave_play_message = Message.WhenCardWouldLeavePlay(
+                up_face, from_area, into_area, by_effect, False, shuffle_by=message.shuffle_by
+            )
             if not up_face.OnWhenCardWouldLeavePlay(would_leave_play_message):
                 early_exit()
                 return False
@@ -498,6 +500,10 @@ class Card(Object):
         into_area.Insert(index, self, target_game_area)
 
         self.visible.Update()
+
+        if leave_play_message.shuffle_by is not None:
+            Message.CardsShuffleToDeck_Text([up_face], into_area)
+            into_area.Shuffle(leave_play_message.shuffle_by)
 
         if callback:
             callback()

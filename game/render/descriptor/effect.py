@@ -24,6 +24,7 @@ class EffectDescriptor:
 
     failure_reason: str             # not null if fail
     is_search: bool
+    require_explicit_choice: bool = False
 
     # is_ex_effect check `AskOption`
 

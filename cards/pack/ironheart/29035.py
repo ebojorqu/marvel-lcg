@@ -5,13 +5,8 @@ from . import *
 def GetAbilities() -> Sequence['Ability']:
 
     def pinpoint(effect: 'Effect', message: 'Message.WhenCardWouldMoveToArea') -> None:
-        this = effect.this.CastTo(Ally)
-        Unused(this)
-
-        message.SetCannot(effect)
-
-        deck = effect.targets[0].GetOwnerPlayer().player_deck
-        Faces.ShuffleAllTo(effect.targets, deck, effect)
+        deck = message.trigger.GetOwnerPlayer().player_deck
+        message.ChangeToArea(deck, effect, shuffle=True)
 
 
     return [

@@ -309,6 +309,17 @@ class Controller:
 
                 assert select_effect != None, f"{select_effect=}"
 
+                if not input_effect.targets and select_effect.context.target_range[0] > 0:
+                    Log.Warn(CATEGORY_NAME, f"Missing required target for {select_effect}; waiting for explicit selection")
+                    replay_input = None
+                    replay_debug_cmd = ""
+                    fallthrough_cmd = CommandDescriptor()
+                    fallthrough_input = convert_fallthrough_input = Json.Dumps(fallthrough_cmd)
+                    controller_manager.skip.SetSkipTo(0)
+                    if controller_manager.skip.SetIsSkipping(False):
+                        message.world.render.PresentForceNoWait()
+                    continue
+
                 select_effect.targets.clear()
                 for check_target in input_effect.targets:
                     found = False
@@ -319,9 +330,6 @@ class Controller:
                             break
                     # TODO, update to warning
                     assert found, f"{select_effect=}"
-                if select_effect.targets == [] and select_effect.context.target_range[0] > 0:
-                    assert False, f"{select_effect=} {select_effect.targets=} {select_effect.context.target_range=}"
-
                 if len(select_effect.targets) < select_effect.context.target_range[0] and \
                     select_effect.ability.selectors[0] and \
                     not select_effect.ability.selectors[0].selector_range.select_rule.startswith('VillainAnd'):

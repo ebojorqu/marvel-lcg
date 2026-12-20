@@ -31,8 +31,8 @@ def GetAbilities() -> Sequence['Ability']:
             if message.play_effect.ability.IsLabel('thwart'):
                 unit.DiscardConfused(effect, rule="Steady")
         elif isinstance(message, Message.WhenEffectWouldResolve):
-            if message.effect.ability.IsLabel('thwart'):
-                unit.DiscardStunned(effect, rule="Steady")
+            if message.effect.ability.IsLabel('thwart') and unit.IsConfused() and not unit.GetBuff(BuffCannotBeConfused):
+                unit.DiscardConfused(effect, rule="Steady")
 
     return [
         AbilityFactory.WhenUnitWouldAttack(

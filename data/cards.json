@@ -28421,7 +28421,7 @@
             },
             "traits": [],
             "set_name": "",
-            "text": "Max 1 per deck.\nPlay only if your identity has the [[Champion]] trait.\n<b>Hero Action</b>: Each [[champion]] character in play cannot take damage until the end of the round."
+            "text": "Max 1 per deck.\nPlay only if your identity has the [[Champion]] trait.\n<b>Hero Action</b>: Remove \"Go for Champions!\" from the game - each [[Champion]] character in play cannot take damage until the end of the round."
         },
         {
             "card_id": "29026",
@@ -59854,6 +59854,22 @@
             "text": "Max 1 per player.\n<b>Alter-Ego Response</b> <i>(attack)</i>: After the villain schemes, change to hero form and discard this card \u2192 deal damage to the villain equal to the amount of threat placed by that activation."
         },
         {
+            "card_id": "61028",
+            "type": "PlayerSideScheme",
+            "name": "* Second Chance",
+            "subtitle": "",
+            "desc": {
+                "Cost": "0",
+                "RES": "B",
+                "StartingThreat": "3*",
+                "Class": "Basic",
+                "Victory": "0"
+            },
+            "traits": [],
+            "set_name": "",
+            "text": "Victory 0.\n<b>When Defeated</b>: Each player may shuffle all of their identity-specific cards from their discard pile into their deck.\n<i>\"Let's do what heroes do best: save the day!\" \u2014Ms. Marvel</i>"
+        },
+        {
             "card_id": "61036",
             "type": "Upgrade",
             "name": "Innate Perception",
@@ -59888,5 +59904,5 @@
             "text": "Play under any player's control. Max 1 per player.\nEach character you control that has exactly 1 hit point remaining gets +2 THW and +2 ATK."
         }
     ],
-    "checksum": "a5ae9558f3c943013fdac98b129e51dc44436e1c59e6611b43c00447a353fa26"
+    "checksum": "6ca54a6cdcd5bf3e1dee288b9cdf62951f6b558ea21a775cfca473fa311a33b2"
 }

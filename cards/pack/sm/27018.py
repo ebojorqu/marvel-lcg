@@ -9,14 +9,18 @@ def GetAbilities() -> Sequence['Ability']:
         Unused(this)
 
         def this_ability(player: 'Player'):
-            face = Search.PlayerCard(
-                effect,
-                player,
-                include_player_deck=False,
-                include_discard_pile=True,
-                card_type=Ally,
-                trait="WEB-WARRIOR"
-            )
+            allies = CardFinder(card_type=Ally, trait="WEB-WARRIOR").Checks(player.discard_pile.Get(True))
+            if not allies:
+                return
+
+            choose_ally = AbilityFactory.ForChoiceAbility(
+                "Choose a Web-Warrior ally to put into play",
+            ).SetTargetInternal(Select.From(faces=allies, range=(1, 1), by_search=True, not_move=True))
+            choose_ally.require_explicit_choice = True
+            choices = player.ChooseAbilities(effect, choose_ally)
+            if not choices:
+                return
+            face = choices[0].targets[0]
 
             def choose_player(faces: Sequence['CardFace']):
                 for face in faces:

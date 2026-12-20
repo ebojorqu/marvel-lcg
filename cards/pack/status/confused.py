@@ -33,7 +33,7 @@ def GetAbilities() -> Sequence['Ability']:
             if message.play_effect.ability.IsLabel('attack'):
                 unit.DiscardStunned(effect, rule="Steady")
         elif isinstance(message, Message.WhenEffectWouldResolve):
-            if message.effect.ability.IsLabel('attack'):
+            if message.effect.ability.IsLabel('attack') and unit.IsStunned() and not unit.GetBuff(BuffCannotBeStunned):
                 unit.DiscardStunned(effect, rule="Steady")
 
     return [

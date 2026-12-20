@@ -332,8 +332,8 @@ class World(WorldAction, WorldFind):
                 [x.set_aside_nemesis_sets for x in self.const_players] + \
                 [self.GetScenario().encounter_deck] + \
                 self.additional_decks
-        faces = [x for y in decks for x in y.GetAll() if HasSetup.IsType(x) and x.printed_setup > 0]
-        for face in faces:
+        setup_faces = [x for y in decks for x in y.GetAll() if HasSetup.IsType(x) and x.printed_setup > 0]
+        for face in setup_faces:
             face.ProcessSetup(game_start_effect)
 
         # Starting cards are added to a player's hand before the opening draw,
@@ -390,6 +390,9 @@ class World(WorldAction, WorldFind):
         Message.TextRender("\n--- Resolve Character Setup Abilities ---", self)
         for player in self.const_players:
             player.GetIdentity().Setup(False)
+        for face in setup_faces:
+            if PlayerCard.IsType(face) and face.IsInPlay(is_same_face=True):
+                face.Setup(False)
 
         if self.is_game_over:
             return

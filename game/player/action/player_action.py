@@ -278,6 +278,9 @@ class PlayerAction:
 
         assert filtered_effects != [], f"{filtered_effects=} {message=}"
 
+        def requires_choice(effect: 'Effect') -> bool:
+            return getattr(effect.ability, 'require_explicit_choice', False) is True
+
         while True:
             fallthrough_effect: Effect|None = None
             need_choose = True
@@ -291,7 +294,7 @@ class PlayerAction:
 
             # find fallthrough_effect
             for find_effect in filtered_effects:
-                if forced == True:
+                if forced == True and not requires_choice(find_effect):
                     fallthrough_effect = find_effect
                     min_target_num = fallthrough_effect.context.target_range[0]
                     max_target_num = fallthrough_effect.context.target_range[1]
@@ -318,7 +321,7 @@ class PlayerAction:
 
             if fallthrough_effect == None:
                 for find_effect in filtered_effects:
-                    if find_effect.must_choose:
+                    if find_effect.must_choose and not requires_choice(find_effect):
                         fallthrough_effect = find_effect
                         min_target_num = fallthrough_effect.context.target_range[0]
                         fallthrough_effect.context.targets_internal = fallthrough_effect.context.all_legal_targets[:min_target_num]

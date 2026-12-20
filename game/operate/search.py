@@ -374,7 +374,7 @@ class Search:
                     name: str|None=None,
                     trait: "CardFace.TRAITS|None"=None,
                     card_type: Type['TC']|None=None,
-                    card_class: "ClassCard.CARD_CLASS|None"=None,
+                    card_class: str|None=None,
                     card_classes: List["ClassCard.CARD_CLASS"]|Literal["Any"]|None=None, # Any = Any Aspect
                     set_name: str|None=None,
                     check_fn: Callable[['Paper'], bool]|None=None,
@@ -403,7 +403,9 @@ class Search:
                                       set_name=set_name,
                                       check_fn=check_fn)
 
-        # name = player.AskChoosePaper(["06019", "16046", "18018", "20015", "44052", "44055"])
+        if not paper_ids:
+            return None
+
         name = player.AskChoosePaper(paper_ids)
         card = CardFactory.GenerateCard(name, player.discard_pile, by_effect.world)
 

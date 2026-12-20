@@ -11,9 +11,10 @@ def GetAbilities() -> Sequence['Ability']:
 
         YouMayFlipToYourAlterEgoForm(player, effect)
 
-        def action(targets: Sequence['CardFace']):
-            faces = Faces.DiscardAll(targets, effect)
-            if len(faces) == 0:
+        def discard_supports(_targets: Sequence['CardFace']):
+            finder = CardFinder(names=["Ganke Lee", "Jefferson Davis"], canbe_discard=True)
+            supports = finder.Checks(Worlds.GetOnFieldCards(effect), effect)
+            if not Faces.DiscardAll(supports, effect):
                 ThisCardGainSurge(effect)
             Faces.DiscardAll([this], effect)
 
@@ -26,12 +27,9 @@ def GetAbilities() -> Sequence['Ability']:
                 condition=player.IsAlterEgo(),
             ).SetCostFunc(CostFunc.Exhaust("YourIdentity")),
             AbilityFactory.ForChoiceAbility(
-                "Discard Ganke Lee and Jefferson Davis from play",
-                action
-            ).SetTarget(names=["Ganke Lee", "Jefferson Davis"], range=("All"), canbe_discard=True),
-            AbilityFactory.Otherwise(
-                action
-            )
+                "Discard Ganke Lee and Jefferson Davis from play (surge if neither is discarded)",
+                discard_supports,
+            ),
         )
 
 

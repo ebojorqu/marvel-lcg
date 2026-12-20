@@ -55,8 +55,8 @@ export class Button{
     }
 
     private static updateUndoButton() {
-        const undo_btn = document.querySelector<HTMLButtonElement>('#undo-btn')
-        if( undo_btn ) {
+        const undo_buttons = document.querySelectorAll<HTMLButtonElement>('#undo-btn, #game-over-undo-btn')
+        for( const undo_btn of undo_buttons ) {
             undo_btn.disabled = Button.undo_request_in_flight || !Button.undo_ready
         }
     }
@@ -385,10 +385,12 @@ export class Button{
         if( !Button.beginUndoRequestGuard() ) {
             return
         }
-        Game.setGameOver(false)
-        ErrorDialog.hideError()
-        BtnOk.clean()
         Button.doDebug(command, false, (response) => {
+            if( response.status === 200 ) {
+                Game.setGameOver(false)
+                ErrorDialog.hideError()
+                BtnOk.clean()
+            }
             const request_id = response.getResponseHeader('X-Undo-Request-Id')
             if( request_id !== null ) {
                 Button.undo_request_id = Number(request_id)

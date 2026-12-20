@@ -254,6 +254,7 @@ class SenderCard:
             self.into_area = into_area
             self.cannot = False
             self.by_effect = by_effect
+            self.shuffle_by: 'Effect|None' = None
 
             # super().__init__(trigger=face, end_event=Message.AfterCardMoved)
             super().__init__(trigger=face)
@@ -266,7 +267,8 @@ class SenderCard:
                     text = TransText("{face} is moving to {into_area}", face=face, into_area=into_area)
                     self.Present(text, "", face)
 
-        def ChangeToArea(self, into_area: 'Deck|None', by_effect: 'Effect'):
+        def ChangeToArea(self, into_area: 'Deck|None', by_effect: 'Effect', *, shuffle: bool=False):
+            self.shuffle_by = by_effect if shuffle and into_area is not None else None
             if into_area != None:
                 self.into_area = into_area
                 text = TransText("{this} changes the area to {into_area}", this=by_effect.this, into_area=into_area)
@@ -287,12 +289,13 @@ class SenderCard:
             super().__init__(trigger=face, player=into_area.GetOwnerPlayer())
 
     class WhenCardWouldLeavePlay(TriggerFaceMessage, CanBeInstead, HasEndEventMessage):
-        def __init__(self, face: 'CardFace', from_area: 'Deck', into_area: 'Deck', by_effect: 'Effect', by_swapping: bool) -> None:
+        def __init__(self, face: 'CardFace', from_area: 'Deck', into_area: 'Deck', by_effect: 'Effect', by_swapping: bool, *, shuffle_by: 'Effect|None'=None) -> None:
             from game.message import Message
             self.into_area: Final = into_area
             self.by_effect: Final = by_effect
             self.by_swapping: Final = by_swapping
             self.from_area: Final = from_area
+            self.shuffle_by: Final = shuffle_by
             super().__init__(trigger=face, end_event=Message.WhenCardLeavePlay)
 
     class WhenCardLeavePlay(TriggerFaceMessage, HasPreEventMessage, HasEndEventMessage):
@@ -306,6 +309,7 @@ class SenderCard:
             self.by_effect: Final = pre_message.by_effect
             self.by_swapping: Final = pre_message.by_swapping
             self.from_area: Final = pre_message.from_area
+            self.shuffle_by: Final = pre_message.shuffle_by
             super().__init__(trigger=face, pre_message=pre_message, end_event=Message.AfterCardLeavePlay)
             # self.TriggerOnEvent(OnEvent.LeavePlayWhen)
 

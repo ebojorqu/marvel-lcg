@@ -1,3 +1,4 @@
+import { Button } from "./buttons.js";
 import { Command } from "./command.js";
 import { Game } from "./game.js";
 
@@ -9,6 +10,7 @@ export class Message {
     private static game_over_div: HTMLElement
     private static end_messageElement: HTMLElement
     private static end_messageElementText: HTMLElement
+    private static undo_button: HTMLButtonElement
 
     static init() {
         Message.overlay = document.getElementById('message-overlay')!;
@@ -19,6 +21,13 @@ export class Message {
         Message.end_messageElement = document.getElementById('game-over-text')!;
         Message.end_messageElementText = document.getElementById('game-over-text-2')!;
         const game_over_buttons = document.getElementById('game-over-buttons')!;
+
+        Message.undo_button = document.createElement('button');
+        Message.undo_button.id = 'game-over-undo-btn';
+        Message.undo_button.textContent = 'Undo';
+        Message.undo_button.disabled = true;
+        Message.undo_button.hidden = true;
+        Message.undo_button.addEventListener('click', () => Button.doUndo());
 
         const buttonSave = document.createElement('button');
         buttonSave.innerHTML = '<i class="fa fa-download" aria-hidden="true"></i> Save replay';
@@ -34,6 +43,7 @@ export class Message {
             Command.uploadSave("Share")
         });
 
+        game_over_buttons.appendChild(Message.undo_button);
         game_over_buttons.appendChild(buttonShare);
         game_over_buttons.appendChild(buttonSave);
     }
@@ -45,6 +55,7 @@ export class Message {
     static showGameOverMessage(text: string) {
         Message.game_over_div.classList.add('active');
         Message.overlay.classList.remove('active');
+        Message.undo_button.hidden = Game.players_won;
         if( Game.players_won ) {
             Message.end_messageElement.textContent = "VICTORY";
         } else {
