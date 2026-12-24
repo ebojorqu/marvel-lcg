@@ -275,7 +275,7 @@ def get_TuckUnderYourIdentityCard(effect: 'Effect') -> Sequence['CardFace']:
 def get_YourHeroTough(effect: 'Effect') -> Sequence['CardFace']:
     you = Select.GetYou(effect)
     if you.IsHero():
-        return you.GetIdentity().components.status.GetDeck().FindCards(name="Tough")
+        return you.GetIdentity().components.status.GetDeck().FindCards(name="Tough")[:1]
     return []
 
 def get_YourHandCards(effect: 'Effect') -> Sequence['CardFace']:

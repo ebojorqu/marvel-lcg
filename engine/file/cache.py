@@ -19,6 +19,8 @@ IMAGE_URL_OVERRIDES = {
     "61023": "https://hallofheroeslcg.com/wp-content/uploads/2026/05/mc61_cards_grapnel-launcher.png",
     "61024": "https://hallofheroeslcg.com/wp-content/uploads/2026/05/mc61_cards_entrapment.png",
     "61028": "https://marvelcdb.com/bundles/cards/61028.jpg",
+    "62035": "https://marvelcdb.com/bundles/cards/62035.jpg",
+    "64013": "https://hallofheroeslcg.com/wp-content/uploads/2026/08/12.png",
 }
 
 class Cache:

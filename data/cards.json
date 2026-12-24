@@ -59902,7 +59902,44 @@
             ],
             "set_name": "",
             "text": "Play under any player's control. Max 1 per player.\nEach character you control that has exactly 1 hit point remaining gets +2 THW and +2 ATK."
+        },
+        {
+            "card_id": "62035",
+            "type": "Event",
+            "name": "Observe",
+            "subtitle": "",
+            "desc": {
+                "Cost": "1",
+                "RES": "Y",
+                "Class": "Justice"
+            },
+            "traits": [
+                "TACTIC"
+            ],
+            "set_name": "",
+            "text": "<b>Hero Action</b>: The villain schemes. Give your hero a tough status card.\n<i>\"There are other ways to see.\" \u2014Daredevil</i>"
         }
     ],
-    "checksum": "6ca54a6cdcd5bf3e1dee288b9cdf62951f6b558ea21a775cfca473fa311a33b2"
+    "iron_fist": [
+        {
+            "card_id": "64013",
+            "type": "Ally",
+            "name": "Helpful Bystander",
+            "subtitle": "",
+            "desc": {
+                "Cost": "1",
+                "HP": "1",
+                "RES": "R",
+                "Class": "Protection",
+                "Vulnerable": "1",
+                "MaxPerDeck": "1"
+            },
+            "traits": [
+                "CIVILIAN"
+            ],
+            "set_name": "",
+            "text": "Vulnerable. Max 1 per deck.\nYour hero gets +1 hand size.\n<b>Forced Interrupt</b>: When an enemy attacks you, it attacks Helpful Bystander instead. This attack gains overkill."
+        }
+    ],
+    "checksum": "b8a421486bf2bcaa5201a6e0e02a35d4a9623513dd037e46eae43ef9a5fa8faf"
 }

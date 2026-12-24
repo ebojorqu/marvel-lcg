@@ -6,6 +6,144 @@ from build import Build
 
 class TestMain(unittest.TestCase):
 
+    def test_selecting_one_hero_tough_does_not_offer_duplicate_cards(self):
+        from unittest.mock import Mock, patch
+        from game.selector import selector_target_helper
+
+        player, effect, first_tough, second_tough = Mock(), Mock(), Mock(), Mock()
+        statuses = player.GetIdentity.return_value.components.status.GetDeck.return_value
+        with patch.object(selector_target_helper.Select, 'GetYou', return_value=player):
+            for is_hero, cards, expected in (
+                (True, [], []),
+                (True, [first_tough], [first_tough]),
+                (True, [first_tough, second_tough], [first_tough]),
+                (False, [first_tough, second_tough], []),
+            ):
+                with self.subTest(is_hero=is_hero, count=len(cards)):
+                    player.IsHero.return_value = is_hero
+                    statuses.FindCards.reset_mock(return_value=True)
+                    statuses.FindCards.return_value = cards
+                    self.assertEqual(selector_target_helper.get_YourHeroTough(effect), expected)
+                    if is_hero:
+                        statuses.FindCards.assert_called_once_with(name='Tough')
+                    else:
+                        statuses.FindCards.assert_not_called()
+
+    def test_x_jet_payment_is_revalidated_for_the_recipient(self):
+        from importlib import import_module
+        from unittest.mock import Mock, patch
+        from game.card.face.card_type import Event
+        from game.event.manager import EventManager
+        from game.message import Message
+        from game.player import Player
+
+        card = import_module('cards.pack.mut_gen.32020')
+        ability, = card.GetAbilities()
+        controller, recipient = Mock(spec=Player), Mock(spec=Player)
+        resource_effect, paying_effect = Mock(ability=ability), Mock()
+        resource_effect.this.GetControlByOrOwner.return_value = controller
+        message = Mock(spec=Message.WhenPlayerPayingResources, to_player=recipient, for_effect=paying_effect)
+        message.GetToPlayer.return_value = recipient
+        manager = Mock()
+        manager.world.GetCurrentPlayer.return_value = controller
+
+        for alliance, coordinated, expected_player in (
+            (False, False, recipient), (True, False, controller), (False, True, controller),
+        ):
+            with self.subTest(alliance=alliance, coordinated=coordinated):
+                paying_effect.this.alliance = alliance
+                attached = Mock()
+                attached.IsCardId.side_effect = lambda card_id: card_id == '58032'
+                paying_effect.this.GetAttachedUpgrades.return_value = [attached] if coordinated else []
+                with patch.object(Event, 'IsType', return_value=alliance), \
+                     patch.object(EventManager, 'FilterAvailableEffects', return_value=[resource_effect]) as validate:
+                    manager.ProcessEffect.reset_mock()
+                    EventManager.ProcessPayingEffect(manager, message, resource_effect, None)
+
+                validate.assert_called_once_with(message, [resource_effect], expected_player, manager.world, None)
+                manager.ProcessEffect.assert_called_once_with(resource_effect, message, None)
+
+    def test_shadowcat_phased_protects_the_full_defense(self):
+        from importlib import import_module
+        from unittest.mock import Mock, patch
+        from game.message import Message
+
+        card = import_module('cards.pack.mut_gen.shadowcat.32031b')
+        with patch.object(card.AbilityFactory, 'WhileUnitIsDefending') as trigger:
+            card.GetAbilities()
+        ability_type, defender, protect = trigger.call_args.args
+        self.assertEqual(ability_type, card.AbilityType.NonKeyword)
+        self.assertEqual(defender.card_ids, ['32030a'])
+
+        for from_damage in (False, True):
+            with self.subTest(from_damage=from_damage):
+                effect, defense = Mock(), Mock()
+                pending_damage = Mock(spec=Message.WhenUnitWouldTakeDamage)
+                defense.by_effect.bind_message = pending_damage if from_damage else None
+                with patch.object(card.AbilityFactory, 'UnitCannotTakeDamageWhile') as prevent:
+                    protect(effect, defense)
+
+                prevent.assert_called_once_with(card.AbilityType.Temp0, defense.defender)
+                effect.this.CastTo.return_value.effect.RegisterTemp.assert_called_once_with(
+                    prevent.return_value, unregister_after_exec=False, until_event_end=defense,
+                )
+                if from_damage:
+                    pending_damage.PreventDamage.assert_called_once_with('All', effect)
+                else:
+                    pending_damage.PreventDamage.assert_not_called()
+
+    def test_permanently_phased_restricts_defense_for_attached_player(self):
+        from importlib import import_module
+        from unittest.mock import patch
+
+        card = import_module('cards.pack.mut_gen.shadowcat.32055')
+        factory = card.AbilityFactory
+        with patch.object(factory, 'PlayersCannotTriggerAbility', wraps=factory.PlayersCannotTriggerAbility) as restrict:
+            card.GetAbilities()
+
+        defense_call, = [entry for entry in restrict.call_args_list if entry.kwargs.get('label') == 'defense']
+        self.assertEqual(defense_call.args, ('AttachedPlayer', None))
+
+    def test_helpful_bystander_redirects_enemy_attacks_with_overkill(self):
+        from importlib import import_module
+        from unittest.mock import Mock, call, patch
+
+        card = import_module('cards.pack.iron_fist.64013')
+        from game.message import Message
+
+        with patch.object(card.AbilityFactory, 'WhenUnitWouldAttack') as trigger, \
+             patch.object(card.AbilityFactory, 'GiveKeywordToInPlayWhenApplyThis', return_value=[]) as bonus:
+            card.GetAbilities()
+
+        bonus.assert_called_once_with(card.Hero, control_by='You', hand_size=1)
+        ability_type, attacker, redirect = trigger.call_args.args
+        self.assertEqual((ability_type, attacker), (card.AbilityType.ForcedInterrupt, card.Enemy))
+        self.assertEqual(trigger.call_args.kwargs, {'attack_targets': 'YourIdentity'})
+        effect, message = Mock(), Mock(spec=Message.WhenUnitWouldAttack)
+        redirect(effect, message)
+        self.assertEqual(message.mock_calls, [call.ReplaceTarget(effect.this.CastTo.return_value), call.GainOverKill(effect)])
+
+    def test_observe_makes_villain_scheme_before_giving_hero_tough(self):
+        from importlib import import_module
+        from unittest.mock import Mock, call, patch
+
+        card = import_module('cards.pack.luke_cage.62035')
+        with patch.object(card.AbilityFactory, 'WhenInYourPlayTurn') as trigger:
+            card.GetAbilities()
+        ability_type, resolve = trigger.call_args.args
+        self.assertEqual(ability_type, card.AbilityType.HeroAction)
+        trigger.return_value.SetPlay.return_value.SetTarget.assert_called_once_with(card.Villain)
+
+        actions, effect, target, player = Mock(), Mock(), Mock(), Mock()
+        effect.targets = [target]
+        effect.GetInitiator.return_value = player
+        actions.attach_mock(target.CastTo.return_value.DoSchemes, 'scheme')
+        actions.attach_mock(player.GetIdentity.return_value.GainStatus, 'give_status')
+
+        resolve(effect, Mock())
+
+        self.assertEqual(actions.mock_calls, [call.scheme(player, effect), call.give_status('Tough', effect)])
+
     def test_i_dont_think_so_requires_owner_to_reveal_from_encounter_deck(self):
         from importlib import import_module
         from unittest.mock import Mock
